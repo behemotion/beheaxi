@@ -24,10 +24,17 @@
 - Local suite green (the block in `AGENTS.md` § Build / test): ruff, mypy,
   pytest, `beheaxi conformance "beheaxi" --json`.
 - `gh` authenticated (`gh auth status`) — only needed for § Verify.
-- One-time only: the PyPI **trusted publisher** is registered as — project
-  `beheaxi`, owner `behemotion`, repository `beheaxi`, workflow `release.yml`,
-  environment `pypi`, default branch `main`. If PyPI ever rejects a publish
-  with "not a trusted publisher", re-check exactly those fields.
+- One-time only: a PyPI **trusted publisher** for project `beheaxi` — owner
+  `behemotion`, repository `beheaxi`, workflow `release.yml`, environment
+  `pypi`. Publishers are bound to one project name: another project's
+  publisher (e.g. behesid's) never covers beheaxi. Until the project exists on
+  PyPI, register it as a **pending** publisher from the account menu
+  (pypi.org → Your account → Publishing); the first successful upload creates
+  the project. Afterwards it lives under Manage project → Publishing. A publish
+  failing with `invalid-publisher` ("no corresponding publisher") means these
+  fields do not match: fix them, then `gh release delete vX.Y.Z --yes` (the
+  release step is not idempotent; the tag stays) and
+  `gh run rerun <run-id> --failed`.
 
 ## Deploy
 
