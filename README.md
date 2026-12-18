@@ -55,23 +55,43 @@ of 2 — and the consumer fails its own `usage_exit_2` conformance check.
 
 ```toml
 # pyproject.toml — from PyPI
-dependencies = ["beheaxi>=0.2.3"]
+dependencies = ["beheaxi>=0.3.0"]
 ```
 
 ```toml
 # pyproject.toml — or pinned to the git tag
-dependencies = ["beheaxi @ git+https://github.com/behemotion/beheaxi@v0.2.3"]
+dependencies = ["beheaxi @ git+https://github.com/behemotion/beheaxi@v0.3.0"]
 ```
 
 Or install the release wheel directly:
 
 ```
-pip install "beheaxi @ https://github.com/behemotion/beheaxi/releases/download/v0.2.3/beheaxi-0.2.3-py3-none-any.whl"
+pip install "beheaxi @ https://github.com/behemotion/beheaxi/releases/download/v0.3.0/beheaxi-0.3.0-py3-none-any.whl"
 ```
 
 v0.1.2 is the first release carrying `LICENSE` and `NOTICE`, which Apache 2.0
 §4(d) requires to reach downstream consumers; the exit-code fix above landed in
 v0.1.1, so the floor still holds.
+
+### Upgrading to 0.3.0
+
+0.3.0 extends the `describe --json` manifest (spec: `docs/specs/2026-12-18-manifest-0-3-schema.md`).
+Every new field is optional and the schema stays closed, so a 0.2.x manifest still validates —
+but an **older validator rejects a 0.3.0 manifest**.
+
+- **Upgrade validators first.** Anything that validates manifests against
+  `manifest_schema.json` (e.g. beherouter's `beheaxi-cli` plugin) must run
+  beheaxi 0.3.0 **before any tool upgrades**: tools gain `description`/`default` automatically.
+- **Args gain `description`** (first line of Typer `help=`) **and `default`** (literal defaults
+  of optional args; omitted for `None`, `default_factory` and values JSON cannot carry, and for options with `show_default=False`/custom text or an `envvar`).
+- **New keywords:** `@app.command(long=True, exit_codes={12: "budget exhausted"},
+  output_schema=Model_or_dict)` and `BeheaxiApp(..., health="doctor")`. Bad declarations raise
+  `ValueError` at import. Exit with a declared code via `raise typer.Exit(12)` after `emit`.
+- **New schema fields reserved for model verbs:** `input_json`, `input_schema`, and the arg type
+  `object`; nothing in 0.3.0 emits them yet.
+- **Conformance** still runs 7 checks; `describe_schema` also rejects invalid embedded
+  schemas, repeated exit codes, and a `health` verb that is missing, mutating or needs args.
+- **Move version ranges** from `<0.3` to `<0.4`.
 
 ### Upgrading to 0.2.0
 
