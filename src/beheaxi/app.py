@@ -8,13 +8,13 @@ import os
 import re
 import sys
 import traceback
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 import typer
 
-from . import output
+from . import declarations, output
 from .context import AxiContext, extract_global_flags
 from .describe import arg_entries, build_manifest
 from .errors import AxiError, ExitCode, UsageError
@@ -87,10 +87,25 @@ class Verb:
     args: list[dict[str, Any]]
     pinned: bool
     mutating: bool
+    long: bool = False
+    exit_codes: dict[int, str] = field(default_factory=dict)
+    input_json: bool = False  # set by spec B's model verbs
+    input_schema: dict[str, Any] | None = None  # set by spec B's model verbs
+    output_schema: dict[str, Any] | None = None
 
 
 class BeheaxiApp:
-    def __init__(self, name: str, version: str, summary: str) -> None:
+    def __init__(
+        self, name: str, version: str, summary: str, *, health: str | None = None
+    ) -> None:
+        if health is not None and (
+            health in RESERVED_VERBS or not _VERB_NAME.fullmatch(health)
+        ):
+            raise ValueError(
+                f"invalid health verb {health!r}: name a registered verb "
+                "(lowercase words joined by single hyphens, not 'describe')"
+            )
+        self.health = health
         self.name = name
         self.version = version
         self.summary = summary
@@ -119,14 +134,30 @@ class BeheaxiApp:
 
     # --- registration -------------------------------------------------------
     def command(
-        self, *, pinned: bool = False, mutating: bool = False, name: str | None = None
-    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        self,
+        *,
+        pinned: bool = False,
+        mutating: bool = False,
+        name: str | None = None,
+        long: bool = False,
+        exit_codes: Mapping[int, str] | None = None,
+        output_schema: Any = None,
+    ) ->  Callable[[Callable[..., Any]], Callable[..., Any]]:
         def deco(fn: Callable[..., Any]) -> Callable[..., Any]:
             verb_name = name or fn.__name__.replace("_", "-")
             self._check_verb_name(verb_name)
             summary = (inspect.getdoc(fn) or "").split("\n")[0]
             entries = arg_entries(fn)  # raises ValueError for unexpressible shapes (B3a)
-            self._verbs.append(Verb(verb_name, summary, entries, pinned, mutating))
+            if verb_name == self.health:
+                declarations.check_health_verb(verb_name, mutating, entries)
+            codes = declarations.exit_codes(verb_name, exit_codes)
+            out_schema = declarations.json_schema(verb_name, "output_schema", output_schema)
+            self._verbs.append(
+                Verb(
+                    verb_name, summary, entries, pinned, mutating,
+                    long=long, exit_codes=codes, output_schema=out_schema,
+                )
+            )
 
             @functools.wraps(fn)
             def invoke(*args: Any, **kwargs: Any) -> None:

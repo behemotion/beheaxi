@@ -1,0 +1,1 @@
+{"tool": "demo", "version": "0.0.1", "summary": "Demo tool for conformance.", "verbs": [{"name": "greet", "summary": "Greet someone.", "args": [{"name": "who", "type": "string", "required": true}], "pinned": true, "mutating": false}, {"name": "boom", "summary": "Always fails with not-found (for exit-code checks).", "args": [], "pinned": false, "mutating": true}]}

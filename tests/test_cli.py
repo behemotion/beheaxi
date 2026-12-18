@@ -31,4 +31,12 @@ def test_conformant_target_exits_zero(capsys):
 
 def test_inherit_env_flag_is_advertised():
     verb = next(v for v in build_manifest(app)["verbs"] if v["name"] == "conformance")
-    assert {"name": "--inherit-env", "type": "boolean", "required": False} in verb["args"]
+    assert {"name": "--inherit-env", "type": "boolean", "required": False,
+            "default": False} in verb["args"]
+
+
+def test_the_dogfood_manifest_declares_its_domain_exit_code():
+    verb = next(v for v in build_manifest(app)["verbs"] if v["name"] == "conformance")
+    assert verb["exit_codes"] == [
+        {"code": 10, "meaning": "the target failed one or more conformance checks"}
+    ]

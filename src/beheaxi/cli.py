@@ -19,7 +19,11 @@ app = BeheaxiApp(
 )
 
 
-@app.command(pinned=True, mutating=False)
+@app.command(
+    pinned=True,
+    mutating=False,
+    exit_codes={EXIT_NONCONFORMANT: "the target failed one or more conformance checks"},
+)
 def conformance(target: str, inherit_env: bool = False) -> None:
     """Run the AXI conformance suite against a tool command (e.g. 'behelib' or 'python app.py')."""
     report = run_conformance(shlex.split(target), inherit_env=inherit_env)

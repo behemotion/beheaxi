@@ -63,14 +63,17 @@ def test_postponed_annotations_resolve_to_real_types():
     assert args["--tags"]["type"] == "array"
     assert args["--where"]["type"] == "string"
     assert args["--color"] == {
-        "name": "--color", "type": "string", "required": False, "enum": ["red", "blue"]
+        "name": "--color", "type": "string", "required": False, "enum": ["red", "blue"],
+        "default": "red",
     }
 
 
 def test_custom_option_declarations_name_the_flag():
     args = args_of(make_app())
-    assert args["--limit"] == {"name": "--limit", "type": "integer", "required": False}
-    assert args["--old"] == {"name": "--old", "type": "integer", "required": False}
+    assert args["--limit"] == {
+        "name": "--limit", "type": "integer", "required": False, "default": 5
+    }
+    assert args["--old"] == {"name": "--old", "type": "integer", "required": False, "default": 3}
     assert "--top" not in args and "--old-style" not in args
 
 
@@ -135,7 +138,9 @@ def test_short_only_options_are_named_by_their_declaration(capsys):
         app.emit({"top": top})
 
     for verb in build_manifest(app)["verbs"]:
-        assert verb["args"] == [{"name": "-n", "type": "integer", "required": False}]
+        assert verb["args"] == [
+            {"name": "-n", "type": "integer", "required": False, "default": 5}
+        ]
     for v in ("ann", "old"):
         assert app.main([v, "-n", "2", "--json"]) == 0
         assert json.loads(capsys.readouterr().out) == {"top": 2}
@@ -155,7 +160,9 @@ def test_context_parameters_are_not_manifest_args(capsys):
 
     verbs = {v["name"]: v["args"] for v in build_manifest(app)["verbs"]}
     assert verbs["with-ctx"] == [{"name": "name", "type": "string", "required": True}]
-    assert verbs["with-click-ctx"] == [{"name": "--n", "type": "integer", "required": False}]
+    assert verbs["with-click-ctx"] == [
+        {"name": "--n", "type": "integer", "required": False, "default": 1}
+    ]
     assert app.main(["with-ctx", "bob", "--json"]) == 0
     assert json.loads(capsys.readouterr().out) == {"verb": "with-ctx", "name": "bob"}
 

@@ -6,8 +6,10 @@ lies to beherouter.
 """
 from __future__ import annotations
 
+import copy
 import importlib
 import inspect
+import math
 import types
 import typing
 from collections.abc import Callable
@@ -18,7 +20,7 @@ from typing import TYPE_CHECKING, Any, get_args, get_origin
 from typer.models import ArgumentInfo, ParameterInfo
 
 if TYPE_CHECKING:
-    from .app import BeheaxiApp
+    from .app import BeheaxiApp, Verb
 
 _SCALARS: dict[Any, str] = {
     str: "string",
@@ -28,6 +30,39 @@ _SCALARS: dict[Any, str] = {
     Path: "string",
 }
 _ARRAYS = (list, tuple, set, frozenset)
+
+NO_DEFAULT = object()  # json_default's "the manifest cannot carry this default truthfully"
+
+
+def json_default(value: Any) -> Any:
+    """The manifest form of a literal default, or NO_DEFAULT.
+
+    Omitting a default is honest; guessing one is not, and raising would break existing tools
+    on upgrade. Enum -> its value as str (matches the arg's `enum` list), Path -> str,
+    sequences -> lists, sets -> lists sorted by repr (deterministic manifests).
+    """
+    if isinstance(value, Enum):
+        return str(value.value)
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, float) and not math.isfinite(value):
+        return NO_DEFAULT
+    if isinstance(value, bool | int | float | str):
+        return value
+    if isinstance(value, list | tuple | set | frozenset):
+        items = [json_default(v) for v in value]
+        if any(i is NO_DEFAULT for i in items):
+            return NO_DEFAULT
+        return sorted(items, key=repr) if isinstance(value, set | frozenset) else items
+    return NO_DEFAULT
+
+
+def _description(info: ParameterInfo | None) -> str | None:
+    """First line of Typer's help=, whitespace collapsed; None when there is none."""
+    text = getattr(info, "help", None)
+    if not isinstance(text, str) or not text.strip():
+        return None
+    return " ".join(text.strip().splitlines()[0].split())
 
 
 def _context_classes() -> tuple[type, ...]:
@@ -120,6 +155,21 @@ def arg_entry(param: inspect.Parameter, hint: Any) -> dict[str, Any]:
     entry: dict[str, Any] = {"name": name, "type": typ, "required": required}
     if enum is not None:
         entry["enum"] = enum
+    description = _description(info)
+    if description is not None:
+        entry["description"] = description
+    has_factory = getattr(info, "default_factory", None) is not None
+    # A default hidden from --help (show_default=False or custom text) or overridable from
+    # the environment is not reliably "the value used when the arg is not given": omit it.
+    shown = getattr(info, "show_default", True) is True and not getattr(info, "envvar", None)
+    if not required and not has_factory and default is not None and shown:
+        value = json_default(default)
+        if enum is not None and value is not NO_DEFAULT:
+            value = str(value)  # a raw value (IntEnum default `1`) must match the enum list
+            if value not in enum:
+                value = NO_DEFAULT
+        if value is not NO_DEFAULT:
+            entry["default"] = value
     return entry
 
 
@@ -145,15 +195,37 @@ def arg_entries(fn: Callable[..., Any]) -> list[dict[str, Any]]:
     ]
 
 
+def verb_entry(v: Verb) -> dict[str, Any]:
+    """One manifest verb; 0.3.0 keys appear only when set, after the 0.2 keys."""
+    entry: dict[str, Any] = {
+        "name": v.name,
+        "summary": v.summary,
+        "args": v.args,
+        "pinned": v.pinned,
+        "mutating": v.mutating,
+    }
+    if v.long:
+        entry["long"] = True
+    if v.exit_codes:
+        entry["exit_codes"] = [
+            {"code": code, "meaning": meaning} for code, meaning in sorted(v.exit_codes.items())
+        ]
+    if v.input_json:
+        entry["input_json"] = True
+    if v.input_schema is not None:
+        entry["input_schema"] = copy.deepcopy(v.input_schema)
+    if v.output_schema is not None:
+        entry["output_schema"] = copy.deepcopy(v.output_schema)
+    return entry
+
+
 def build_manifest(app: BeheaxiApp) -> dict[str, Any]:
-    verbs = [
-        {
-            "name": v.name,
-            "summary": v.summary,
-            "args": v.args,
-            "pinned": v.pinned,
-            "mutating": v.mutating,
-        }
-        for v in app._verbs
-    ]
-    return {"tool": app.name, "version": app.version, "summary": app.summary, "verbs": verbs}
+    verbs = [verb_entry(v) for v in app._verbs]
+    manifest: dict[str, Any] = {
+        "tool": app.name, "version": app.version, "summary": app.summary, "verbs": verbs
+    }
+    if app.health is not None:
+        if not any(v.name == app.health for v in app._verbs):
+            raise ValueError(f"health verb {app.health!r} is not a registered verb")
+        manifest["health"] = app.health
+    return manifest

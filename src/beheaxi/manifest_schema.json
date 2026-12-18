@@ -26,14 +26,33 @@
               "additionalProperties": false,
               "properties": {
                 "name": {"type": "string"},
-                "type": {"enum": ["string", "integer", "number", "boolean", "array"]},
+                "type": {"enum": ["string", "integer", "number", "boolean", "array", "object"]},
                 "required": {"type": "boolean"},
-                "enum": {"type": "array", "items": {"type": "string"}}
+                "enum": {"type": "array", "items": {"type": "string"}},
+                "description": {"type": "string"},
+                "default": {}
               }
             }
-          }
+          },
+          "long": {"type": "boolean"},
+          "exit_codes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["code", "meaning"],
+              "additionalProperties": false,
+              "properties": {
+                "code": {"type": "integer", "minimum": 10, "maximum": 255},
+                "meaning": {"type": "string", "minLength": 1}
+              }
+            }
+          },
+          "input_json": {"type": "boolean"},
+          "input_schema": {"type": "object"},
+          "output_schema": {"type": "object"}
         }
       }
-    }
+    },
+    "health": {"type": "string"}
   }
 }

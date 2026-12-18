@@ -179,3 +179,25 @@ def test_run_tty_bounds_the_final_wait():
     result = tool.run_tty([])
     assert time.monotonic() - start < 10
     assert result is not None and result[0] == 124
+
+
+def test_a_manifest_using_every_new_field_passes(monkeypatch):
+    report = run_fake(monkeypatch, "rich_manifest")
+    assert report.ok, report.failures
+
+
+@pytest.mark.parametrize(
+    "mode, detail",
+    [
+        ("bad_input_schema", "input_schema"),
+        ("dup_exit_code", "repeated exit code 12"),
+        ("dangling_health", "not in verbs"),
+        ("mutating_health", "mutating"),
+        ("required_arg_health", "required args"),
+    ],
+)
+def test_what_the_schema_cannot_express_fails_describe_schema(monkeypatch, mode, detail):
+    report = run_fake(monkeypatch, mode)
+    assert failed(report) == {"describe_schema"}
+    check = next(c for c in report.checks if c.name == "describe_schema")
+    assert detail in check.detail

@@ -37,14 +37,48 @@ class CheckResult:
     detail: str = ""
 
 
+def _manifest_problem(manifest: dict[str, Any]) -> str | None:
+    """What JSON Schema cannot say about a schema-valid manifest, or None.
+
+    Repeats beheaxi's registration-time checks: conformance is black-box and the manifest
+    may come from a tool not built on beheaxi.
+    """
+    verbs: list[dict[str, Any]] = manifest["verbs"]
+    for verb in verbs:
+        for field in ("input_schema", "output_schema"):
+            if field in verb:
+                try:
+                    jsonschema.Draft202012Validator.check_schema(verb[field])
+                except jsonschema.SchemaError as e:
+                    name = verb["name"]
+                    return f"verb {name!r}: {field} is not a valid JSON Schema: {e.message}"
+        codes = [e["code"] for e in verb.get("exit_codes", [])]
+        repeated = sorted({c for c in codes if codes.count(c) > 1})
+        if repeated:
+            return f"verb {verb['name']!r}: repeated exit code {repeated[0]}"
+    if "health" in manifest:
+        probe = next((v for v in verbs if v["name"] == manifest["health"]), None)
+        if probe is None:
+            return f"health verb {manifest['health']!r} is not in verbs"
+        if probe["mutating"]:
+            return f"health verb {probe['name']!r} is mutating"
+        if any(a["required"] for a in probe["args"]):
+            return f"health verb {probe['name']!r} has required args"
+    return None
+
+
 def describe_schema(tool: Runner) -> CheckResult:
     code, out, _ = tool.run(["describe", "--json"])
     if code != 0:
         return CheckResult("describe_schema", False, f"exit {code}")
     try:
-        jsonschema.validate(json.loads(out), SCHEMA)
+        manifest = json.loads(out)
+        jsonschema.validate(manifest, SCHEMA)
     except Exception as e:  # noqa: BLE001
         return CheckResult("describe_schema", False, str(e)[:200])
+    problem = _manifest_problem(manifest)
+    if problem is not None:
+        return CheckResult("describe_schema", False, problem[:200])
     return CheckResult("describe_schema", True)
 
 
