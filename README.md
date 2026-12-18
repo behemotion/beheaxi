@@ -57,23 +57,87 @@ of 2 — and the consumer fails its own `usage_exit_2` conformance check.
 
 ```toml
 # pyproject.toml — from PyPI
-dependencies = ["beheaxi>=0.3.0"]
+dependencies = ["beheaxi>=0.3.1"]
 ```
 
 ```toml
 # pyproject.toml — or pinned to the git tag
-dependencies = ["beheaxi @ git+https://github.com/behemotion/beheaxi@v0.3.0"]
+dependencies = ["beheaxi @ git+https://github.com/behemotion/beheaxi@v0.3.1"]
 ```
 
 Or install the release wheel directly:
 
 ```
-pip install "beheaxi @ https://github.com/behemotion/beheaxi/releases/download/v0.3.0/beheaxi-0.3.0-py3-none-any.whl"
+pip install "beheaxi @ https://github.com/behemotion/beheaxi/releases/download/v0.3.1/beheaxi-0.3.1-py3-none-any.whl"
 ```
 
 v0.1.2 is the first release carrying `LICENSE` and `NOTICE`, which Apache 2.0
 §4(d) requires to reach downstream consumers; the exit-code fix above landed in
 v0.1.1, so the floor still holds.
+
+### Upgrading to 0.3.1
+
+0.3.1 adds verbs registered from a pydantic model (spec: `docs/specs/2026-12-18-model-verbs.md`).
+The manifest schema is the 0.3.0 one, and plain `@app.command` verbs and their manifests are
+unchanged, so nothing has to change on upgrade.
+
+- **New dependency: `pydantic>=2.8,<3`.** It is a regular dependency, not an extra.
+- **`@app.command_from_model(Model, ...)`** registers a verb whose options, manifest `args`,
+  `input_json` and `input_schema` all come from `Model`. The handler takes one validated
+  instance and emits its own output. `name`, `pinned`, `mutating`, `long`, `exit_codes` and
+  `output_schema` work as in `@app.command`.
+
+  ```python
+  class RunInput(BaseModel):
+      target: str = Field(description="Model to run.")
+      steps: int = 10
+      param: dict[str, float] = {}
+
+  @app.command_from_model(RunInput, pinned=True)
+  def run(inp: RunInput) -> None:
+      """Run the model."""
+      app.emit(do_run(inp).model_dump(mode="json"))
+  ```
+
+  ```
+  tool run m1 --steps 3 --param rate=1.5
+  tool run --input-json '{"target": "m1", "steps": 3, "param": {"rate": 1.5}}'
+  echo '{"target": "m1"}' | tool run --input-json -
+  ```
+
+- **How a field reaches the command line** ("scalar" is `str`, `int`, `float`, `Path`;
+  `X | None` counts as `X`):
+
+  | Field | CLI form | Manifest arg |
+  |---|---|---|
+  | required scalar | positional | `required: true` |
+  | optional scalar | `--field-name VALUE` | `default` when it has a literal one |
+  | optional `bool` | `--x/--no-x` | `boolean` |
+  | `Enum` with `str` values, or `Literal` of `str`s | choice option or positional | `enum` |
+  | optional `list` / `tuple[X, ...]` / `set` of scalars | repeatable `--item a --item b` | `array` |
+  | optional `dict[str, scalar]` | repeatable `--field-name KEY=VALUE` | `object` |
+  | anything else (nested models, other unions, a required `bool` or collection, ...) | no flag: `--input-json` only | not in `args`; in `input_schema` |
+
+- **JSON or flags, never both.** `--input-json` takes the whole input as one JSON object, or `-`
+  to read it from stdin (UTF-8, at most 16 MiB, not a terminal). Combining it with any field
+  option or positional is a usage error.
+- **Invalid input exits 2** with the usual error envelope. The detail has one
+  `<field path>: <message>` line per failure (at most 10) and never echoes the input. A
+  `ValidationError` raised inside the handler is an internal error (exit 1).
+- **`--help` shows the positionals in brackets** (`[target]`), because Click must let them be
+  absent when `--input-json` is given. They are still required in flag mode, and the manifest
+  says `required: true`.
+- **Unknown JSON keys follow the model's config.** With pydantic's default (`extra="ignore"`) a
+  misspelt key in `--input-json` is dropped silently, while a misspelt flag is a usage error.
+  Set `model_config = ConfigDict(extra="forbid")` to refuse unknown keys.
+- **Refused at import (`ValueError`):** a class that is not a pydantic `BaseModel`, or a
+  `RootModel`; a model whose JSON Schema cannot be generated; field
+  aliases; strict models or fields; fields named `input_json`, `json`, `quiet`, `no_color` or
+  `help`, or a `bool` field named `color`; two fields that would produce the same option; a
+  handler that does not take exactly one positional parameter; a `health` verb whose model has a
+  required field.
+- **Gateways:** 0.3.1 is the first release that emits `input_json`, `input_schema` and the arg
+  type `object`. A validator already on 0.3.0 accepts them.
 
 ### Upgrading to 0.3.0
 
