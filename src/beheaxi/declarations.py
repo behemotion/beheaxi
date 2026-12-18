@@ -44,12 +44,17 @@ def exit_codes(verb: str, declared: Mapping[int, str] | None) -> dict[int, str]:
 def json_schema(verb: str, field: str, value: Any) -> dict[str, Any] | None:
     """A JSON Schema given as a dict or by a model's model_json_schema(), as a checked copy.
 
-    Duck-typed on purpose: beheaxi does not depend on pydantic.
+    Duck-typed: any object with a callable model_json_schema() works, not only pydantic's.
     """
     if value is None:
         return None
     producer = getattr(value, "model_json_schema", None)
-    raw = producer() if callable(producer) else value
+    try:
+        raw = producer() if callable(producer) else value
+    except Exception as e:  # whatever the model raises, the registration contract is ValueError
+        raise ValueError(
+            f"verb {verb!r}: {field} could not be generated: {type(e).__name__}"
+        ) from e
     if not isinstance(raw, Mapping):
         raise ValueError(  # noqa: TRY004 - the contract is ValueError
             f"verb {verb!r}: {field} must be a JSON object "

@@ -125,8 +125,15 @@ def _option_name(param_name: str, decls: tuple[str, ...]) -> str:
     return f"--{param_name.replace('_', '-')}"
 
 
-def arg_entry(param: inspect.Parameter, hint: Any) -> dict[str, Any]:
-    """One manifest arg entry. Raises ValueError for shapes the manifest cannot express."""
+def arg_entry(
+    param: inspect.Parameter, hint: Any, *, optional_positional: bool = False
+) -> dict[str, Any]:
+    """One manifest arg entry. Raises ValueError for shapes the manifest cannot express.
+
+    `optional_positional` is internal to model verbs (`models.py`): their positionals are
+    optional to Click so that `--input-json` alone parses, and the caller then corrects
+    `required`. Plain verbs never pass it.
+    """
     annotation, info = _unwrap(hint)
     default: Any = param.default
     decls: tuple[str, ...] = ()
@@ -143,7 +150,7 @@ def arg_entry(param: inspect.Parameter, hint: Any) -> dict[str, Any]:
     if getattr(info, "default_factory", None) is not None:  # Option(default_factory=...)
         required = False
     positional = isinstance(info, ArgumentInfo) or (info is None and required)
-    if positional != required:
+    if positional != required and not (optional_positional and positional):
         shape = "a required option" if required else "an optional positional argument"
         raise ValueError(
             f"parameter {param.name!r} is {shape}: the describe manifest marks required args "

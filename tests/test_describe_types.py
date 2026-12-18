@@ -197,3 +197,36 @@ def test_default_factory_positional_is_still_rejected():
 
     with pytest.raises(ValueError, match="optional positional"):
         app.command()(opt)
+
+
+def _param(fn):
+    import inspect
+
+    (param,) = inspect.signature(fn).parameters.values()
+    return param
+
+
+def test_arg_entry_can_be_told_to_allow_an_optional_positional():
+    from beheaxi.describe import arg_entry
+
+    def opt(target: Annotated[str | None, typer.Argument(help="Where.")] = None) -> None:
+        """Optional positional."""
+
+    param = _param(opt)
+    hint = Annotated[str | None, typer.Argument(help="Where.")]
+    with pytest.raises(ValueError, match="optional positional"):
+        arg_entry(param, hint)
+    assert arg_entry(param, hint, optional_positional=True) == {
+        "name": "target", "type": "string", "required": False, "description": "Where.",
+    }
+
+
+def test_the_switch_does_not_allow_a_required_option():
+    from beheaxi.describe import arg_entry
+
+    def req(limit: Annotated[int, typer.Option("--limit")]) -> None:
+        """Required option."""
+
+    with pytest.raises(ValueError, match="required option"):
+        arg_entry(_param(req), Annotated[int, typer.Option("--limit")],
+                  optional_positional=True)

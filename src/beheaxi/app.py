@@ -13,8 +13,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import typer
+from pydantic import BaseModel
 
-from . import declarations, output
+from . import declarations, models, output
 from .context import AxiContext, extract_global_flags
 from .describe import arg_entries, build_manifest
 from .errors import AxiError, ExitCode, UsageError
@@ -89,8 +90,8 @@ class Verb:
     mutating: bool
     long: bool = False
     exit_codes: dict[int, str] = field(default_factory=dict)
-    input_json: bool = False  # set by spec B's model verbs
-    input_schema: dict[str, Any] | None = None  # set by spec B's model verbs
+    input_json: bool = False  # True for verbs registered from a model
+    input_schema: dict[str, Any] | None = None  # the model's JSON Schema, same verbs
     output_schema: dict[str, Any] | None = None
 
 
@@ -148,27 +149,90 @@ class BeheaxiApp:
             self._check_verb_name(verb_name)
             summary = (inspect.getdoc(fn) or "").split("\n")[0]
             entries = arg_entries(fn)  # raises ValueError for unexpressible shapes (B3a)
-            if verb_name == self.health:
-                declarations.check_health_verb(verb_name, mutating, entries)
-            codes = declarations.exit_codes(verb_name, exit_codes)
-            out_schema = declarations.json_schema(verb_name, "output_schema", output_schema)
-            self._verbs.append(
-                Verb(
-                    verb_name, summary, entries, pinned, mutating,
-                    long=long, exit_codes=codes, output_schema=out_schema,
-                )
+            self._register(
+                fn, verb_name, summary, entries,
+                pinned=pinned, mutating=mutating, long=long,
+                exit_codes=exit_codes, output_schema=output_schema,
             )
-
-            @functools.wraps(fn)
-            def invoke(*args: Any, **kwargs: Any) -> None:
-                # Discard the verb's return value: under standalone_mode=False Click hands it
-                # back to main(), which must only ever see Exit codes there.
-                fn(*args, **kwargs)
-
-            self._typer.command(name=verb_name)(invoke)
             return fn
 
         return deco
+
+    def command_from_model(
+        self,
+        model: type[BaseModel],
+        *,
+        name: str | None = None,
+        pinned: bool = False,
+        mutating: bool = False,
+        long: bool = False,
+        exit_codes: Mapping[int, str] | None = None,
+        output_schema: Any = None,
+    ) -> Callable[[Callable[[Any], Any]], Callable[[Any], Any]]:
+        """Register a verb whose options, manifest args and input schema come from `model`.
+
+        The handler takes one validated `model` instance and emits its own output. The verb
+        also accepts the whole input as one JSON object: `--input-json TEXT`, or `-` for stdin.
+        """
+
+        def deco(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
+            verb_name = name or fn.__name__.replace("_", "-")
+            self._check_verb_name(verb_name)
+            built = models.build(verb_name, model, fn)
+            if verb_name == self.health and built.required_fields:
+                raise ValueError(
+                    f"health verb {verb_name!r} must take no required input, but its model "
+                    f"requires {', '.join(built.required_fields)}"
+                )
+            self._register(
+                built.callback, verb_name, built.summary, built.args,
+                pinned=pinned, mutating=mutating, long=long,
+                exit_codes=exit_codes, output_schema=output_schema,
+                input_json=True, input_schema=built.input_schema,
+            )
+            return fn
+
+        return deco
+
+    def _register(
+        self,
+        fn: Callable[..., Any],
+        verb_name: str,
+        summary: str,
+        entries: list[dict[str, Any]],
+        *,
+        pinned: bool,
+        mutating: bool,
+        long: bool,
+        exit_codes: Mapping[int, str] | None,
+        output_schema: Any,
+        input_json: bool = False,
+        input_schema: dict[str, Any] | None = None,
+    ) -> None:
+        """Check a verb's declarations, record it for the manifest and hand `fn` to Typer.
+
+        Shared by `command()` and `command_from_model()`, so both kinds of verb get the same
+        health, exit-code and schema rules and the same Click wiring.
+        """
+        if verb_name == self.health:
+            declarations.check_health_verb(verb_name, mutating, entries)
+        codes = declarations.exit_codes(verb_name, exit_codes)
+        out_schema = declarations.json_schema(verb_name, "output_schema", output_schema)
+        self._verbs.append(
+            Verb(
+                verb_name, summary, entries, pinned, mutating,
+                long=long, exit_codes=codes, input_json=input_json,
+                input_schema=input_schema, output_schema=out_schema,
+            )
+        )
+
+        @functools.wraps(fn)
+        def invoke(*args: Any, **kwargs: Any) -> None:
+            # Discard the verb's return value: under standalone_mode=False Click hands it
+            # back to main(), which must only ever see Exit codes there.
+            fn(*args, **kwargs)
+
+        self._typer.command(name=verb_name)(invoke)
 
     def _check_verb_name(self, verb_name: str) -> None:
         """Registration-time guard: a bad name is a programmer error, raised at import."""
