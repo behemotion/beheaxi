@@ -45,8 +45,10 @@ dashboard. Verify compliance with `beheaxi conformance "<your-tool>"`.
 
 ## Depending on beheaxi
 
-Install from PyPI (the primary channel since 0.2.3), pin a git tag, or take
-the wheel from the tag's GitHub Release — every version ships all three.
+Pin a git tag, or take the wheel from the tag's GitHub Release. PyPI
+(`pip install beheaxi`) is the intended primary channel, but no version is there
+yet: the 0.2.3 and 0.3.0 uploads failed, and 0.3.0 will appear once its publish
+is re-run.
 
 **Version floor: 0.1.1.** v0.1.0 catches only one of the two importable
 `ClickException` classes, so wherever standalone `click` is installed alongside
@@ -150,10 +152,11 @@ A packaging release; no library or contract changes.
 
 A distribution release; no library or contract changes.
 
-- **beheaxi is on PyPI** (`pip install beheaxi`). Every version tag still
-  produces a GitHub Release with the sdist and wheel; CI publishes both to
-  PyPI via trusted publishing — no tokens anywhere (`DEPLOY.md` has the
-  procedure and the rollback/yank semantics).
+- **PyPI publishing is wired in.** Every version tag still produces a GitHub
+  Release with the sdist and wheel; CI also publishes both to PyPI via trusted
+  publishing — no tokens anywhere (`DEPLOY.md` has the procedure and the
+  rollback/yank semantics). The 0.2.3 upload itself failed (no trusted publisher
+  was registered yet), so 0.2.3 is not on PyPI.
 
 Tags are mutable; for byte-for-byte reproducible builds rely on your `uv.lock`, which records
 the resolved commit SHA of the git dependency.
