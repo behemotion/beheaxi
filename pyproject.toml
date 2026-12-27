@@ -2,10 +2,17 @@
 name = "beheaxi"
 version = "0.3.1"
 description = "Shared CLI/AXI framework for the BEHEMOTION harness."
+readme = "README.md"
+authors = [{ name = "Behemotion" }]
+keywords = ["cli", "agents", "axi", "typer", "conformance", "behemotion"]
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.12"
 dependencies = ["typer>=0.16.0", "rich>=13.7", "jsonschema>=4.21", "pydantic>=2.8,<3"]
+
+[project.urls]
+Repository = "https://github.com/behemotion/beheaxi"
+Releases = "https://github.com/behemotion/beheaxi/releases"
 
 [project.scripts]
 beheaxi = "beheaxi.cli:main"

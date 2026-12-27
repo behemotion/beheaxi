@@ -1,17 +1,24 @@
 # beheaxi
 
-The shared CLI / AXI framework for the [BEHEMOTION](../) harness. Every tool's CLI is built on
+The shared CLI / AXI framework for the [BEHEMOTION](https://github.com/behemotion) harness. Every tool's CLI is built on
 beheaxi, so the AXI standard is enforced **by construction** rather than re-implemented per tool:
 standard global flags (`--json` / `--quiet` / `--no-color`), a no-arg live dashboard, token-efficient
 machine output, a structured problem+json error envelope with categorized exit codes, a
 `describe --json` registration manifest generated from the command tree, and a black-box conformance
 runner.
 
-beheaxi is a **build-time library**, not a deployed service: no `DEPLOY.md`, no port, no database.
-Tools consume it as a versioned git dependency.
+beheaxi is a **build-time library**, not a deployed service: no port, no database.
+[`DEPLOY.md`](DEPLOY.md) is its release runbook. Tools depend on it by version range from
+[PyPI](https://pypi.org/project/beheaxi/) (`beheaxi>=0.3.1,<0.4`); git tags and release wheels
+also work.
+
+Built on it: [beherouter](https://github.com/behemotion/beherouter) (the MCP gateway, which
+also mounts any beheaxi CLI as a tool surface), [behemath](https://github.com/behemotion/behemath)
+(exact math), and the suite's behesid, behecheck, behecore and beheview.
 
 See `docs/superpowers/specs/2026-06-21-beheaxi-design.md` for the design and
-`docs/superpowers/plans/2026-06-21-beheaxi.md` for the implementation plan.
+`docs/superpowers/plans/2026-06-21-beheaxi.md` for the implementation plan. Later changes are
+specified in `docs/superpowers/specs/2026-10-07-beheaxi-hardening-design.md` and `docs/specs/`.
 
 ## Using beheaxi
 
@@ -45,10 +52,9 @@ dashboard. Verify compliance with `beheaxi conformance "<your-tool>"`.
 
 ## Depending on beheaxi
 
-Pin a git tag, or take the wheel from the tag's GitHub Release. PyPI
-(`pip install beheaxi`) is the intended primary channel, but no version is there
-yet: the 0.2.3 and 0.3.0 uploads failed, and 0.3.0 will appear once its publish
-is re-run.
+PyPI (`pip install beheaxi`) is the primary channel; 0.3.1 is the first version
+there. 0.2.3 and 0.3.0 exist only as git tags and GitHub Releases. A git tag or
+the wheel from a tag's GitHub Release works too.
 
 **Version floor: 0.1.1.** v0.1.0 catches only one of the two importable
 `ClickException` classes, so wherever standalone `click` is installed alongside
@@ -57,7 +63,7 @@ of 2 — and the consumer fails its own `usage_exit_2` conformance check.
 
 ```toml
 # pyproject.toml — from PyPI
-dependencies = ["beheaxi>=0.3.1"]
+dependencies = ["beheaxi>=0.3.1,<0.4"]
 ```
 
 ```toml
@@ -222,8 +228,8 @@ A distribution release; no library or contract changes.
   rollback/yank semantics). The 0.2.3 upload itself failed (no trusted publisher
   was registered yet), so 0.2.3 is not on PyPI.
 
-Tags are mutable; for byte-for-byte reproducible builds rely on your `uv.lock`, which records
-the resolved commit SHA of the git dependency.
+For byte-for-byte reproducible builds rely on your `uv.lock`: it records the file hash of a
+PyPI install and the resolved commit SHA of a git dependency (tags are mutable).
 
 ⚠️ **Do not ship a `[tool.uv.sources]` override.** A local co-dev override —
 
